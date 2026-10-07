@@ -128,11 +128,22 @@ public final class InnerHarness {
             outputTokens += turn.outputTokens();
             trace.add("turn=" + turnNumber + " tool_calls=" + turn.toolCalls().size());
 
-            // BONUS 1 — complete the inner loop.
-            // 1. When there are no tool calls, return COMPLETED with this turn's text.
-            // 2. Execute every tool call and add one trace line for each result.
-            // 3. If another model turn is allowed, return those results to the model.
-            // 4. Never make a model call after maxTurns has been reached.
+            if (turn.toolCalls().isEmpty()) {
+                trace.add("stop=completed");
+                return new RunResult(StopReason.COMPLETED, turnNumber, turn.text(),
+                        inputTokens, outputTokens, trace);
+            }
+
+            var results = new ArrayList<ToolResult>();
+            for (var call : turn.toolCalls()) {
+                var result = tools.execute(call);
+                results.add(result);
+                trace.add("tool=" + call.name() + " result="
+                        + (result.succeeded() ? "pass" : "fail"));
+            }
+
+            if (turnNumber == maxTurns) break;
+            turn = session.continueWith(results);
         }
 
         trace.add("stop=turn_limit");
@@ -146,10 +157,8 @@ public final class InnerHarness {
             BuiltinTools.ApprovalPolicy approvalPolicy) {
         var tools = new ToolRegistry()
                 .register(new BuiltinTools.ReadFile(workspace))
-                .register(new BuiltinTools.WriteFile(workspace, approvalPolicy));
-
-        // BONUS 2 — register LoadSkill here. The model already knows that a
-        // load_skill tool exists; until it is registered, dispatch reports it unknown.
+                .register(new BuiltinTools.WriteFile(workspace, approvalPolicy))
+                .register(new BuiltinTools.LoadSkill(skillRoot));
 
         return tools;
     }
